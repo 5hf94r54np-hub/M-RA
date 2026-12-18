@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090611">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MİRA">
+<link rel="manifest" href="manifest.webmanifest">
+<title>MİRA • Kişisel Asistan</title>
+<style>
+:root{color-scheme:dark;--bg:#090611;--panel:#171126;--purple:#a879ff;--muted:#b8aecb}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 10%,#29134a 0%,#100a1d 40%,var(--bg) 78%);color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:720px;margin:auto;min-height:100vh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 2px}
+.brand{font-size:25px;font-weight:800;letter-spacing:5px}.status{font-size:12px;color:#cdb8ef}
+.hero{display:flex;flex-direction:column;align-items:center;padding:25px 0 18px}
+.orb{width:164px;height:164px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f5d8ff 0,#c17bff 13%,#7334c5 37%,#24103e 68%,#10091c 75%);box-shadow:0 0 35px #a34cff88,0 0 90px #8a3eff44,inset -15px -18px 35px #090611;position:relative;animation:float 4s ease-in-out infinite}
+.orb:after{content:"";position:absolute;inset:17px;border:1px solid #f4dfff77;border-radius:50%}
+@keyframes float{50%{transform:translateY(-7px);box-shadow:0 0 48px #bd70ff99,0 0 110px #8a3eff55}}
+.orb.listening,.orb.speaking{animation:pulse .7s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.07);filter:brightness(1.35);box-shadow:0 0 65px #d18cff,0 0 130px #8a3eff88}}
+h1{font-size:30px;letter-spacing:8px;margin:20px 0 5px}.tag{color:var(--muted);font-size:14px}
+.greeting{margin:20px 0 14px;text-align:center;font-size:17px;line-height:1.5}.hint{color:#c8b8dc;font-size:12px;text-align:center;min-height:18px}
+.chat{display:flex;flex-direction:column;gap:10px;padding:8px 0 16px;flex:1;min-height:130px}
+.bubble{max-width:90%;padding:12px 15px;border-radius:18px;line-height:1.45;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mira{align-self:flex-start;background:#211633;border:1px solid #68469a}.user{align-self:flex-end;background:linear-gradient(135deg,#7137b4,#9b50bd)}
+.composer{position:sticky;bottom:0;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#090611 20%)}
+.controls{display:flex;gap:8px;align-items:center;background:#191225;border:1px solid #533878;border-radius:22px;padding:8px}
+input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:white;font-size:15px;padding:10px}
+button{border:0;color:white;cursor:pointer;font-weight:650}
+.send,.mic,.voice{width:44px;height:44px;flex:0 0 44px;border-radius:15px;background:linear-gradient(135deg,#8b49d7,#c16de2);font-size:18px}
+.mic,.voice{background:#34204c;border:1px solid #8057a9}.voice.off{opacity:.5}
+.small{font-size:11px;color:#a99bbd;text-align:center;margin-top:10px;line-height:1.4}
+button:focus-visible,input:focus-visible{outline:2px solid #e1b8ff;outline-offset:3px}
+button:disabled{opacity:.55}.typing{opacity:.75;font-style:italic}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">MİRA</div><div class="status" id="connection">● Bağlantı kontrol ediliyor</div></header>
+<section class="hero">
+  <div class="orb" id="orb" aria-label="MİRA ışık küresi"></div>
+  <h1>MİRA</h1><div class="tag">Yanındayım. Ne konuşalım?</div>
+  <div class="greeting">Merhaba! Ben MİRA ✨<br>Bugün sana nasıl yardımcı olayım?</div>
+  <div class="hint" id="voiceState">Mesaj yazabilir veya mikrofonu deneyebilirsin.</div>
+</section>
+<section class="chat" id="chat" aria-live="polite">
+  <div class="bubble mira">Merhaba! Ben MİRA. Mesajını gönderdiğinde güvenli sunucu üzerinden cevap vereceğim. Sesli cevap için hoparlör düğmesini açabilirsin. 💜</div>
+</section>
+<section class="composer">
+  <div class="controls">
+    <button class="mic" id="mic" aria-label="Sesle yaz" title="Mikrofonla yazıya çevir">🎙</button>
+    <input id="message" placeholder="MİRA'ya bir şey sor..." autocomplete="off" maxlength="4000">
+    <button class="voice" id="voice" aria-label="Sesli cevap açık" title="Sesli cevap açık">🔊</button>
+    <button class="send" id="send" aria-label="Gönder">➤</button>
+  </div>
+  <div class="small" id="footnote">İlk kullanımda mikrofon izni isteyebilir. API anahtarı bu sayfaya konulmaz.</div>
+</section>
+</main>
+<script>
+const chat=document.getElementById("chat");
+const input=document.getElementById("message");
+const state=document.getElementById("voiceState");
+const orb=document.getElementById("orb");
+const connection=document.getElementById("connection");
+const voiceBtn=document.getElementById("voice");
+const sendBtn=document.getElementById("send");
+let voiceEnabled=true;
+let recognition=null;
+
+function bubble(text,who,extra=""){
+  const d=document.createElement("div");
+  d.className="bubble "+who+(extra?" "+extra:"");
+  d.textContent=text;
+  chat.appendChild(d);
+  d.scrollIntoView({behavior:"smooth",block:"end"});
+  return d;
+}
+function turkishVoice(){
+  if(!("speechSynthesis" in window)) return null;
+  const voices=speechSynthesis.getVoices();
+  return voices.find(v=>/^tr[-_]/i.test(v.lang) && /female|woman|kadın|seda|yelda|filiz|irem/i.test(v.name))
+      || voices.find(v=>/^tr[-_]/i.test(v.lang)) || null;
+}
+function speak(text){
+  if(!voiceEnabled || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang="tr-TR";
+  utterance.rate=0.96;
+  utterance.pitch=1.12;
+  const selected=turkishVoice();
+  if(selected) utterance.voice=selected;
+  utterance.onstart=()=>orb.classList.add("speaking");
+  utterance.onend=()=>orb.classList.remove("speaking");
+  utterance.onerror=()=>orb.classList.remove("speaking");
+  speechSynthesis.speak(utterance);
+}
+voiceBtn.addEventListener("click",()=>{
+  voiceEnabled=!voiceEnabled;
+  voiceBtn.classList.toggle("off",!voiceEnabled);
+  voiceBtn.textContent=voiceEnabled?"🔊":"🔇";
+  voiceBtn.title=voiceEnabled?"Sesli cevap açık":"Sesli cevap kapalı";
+  if(!voiceEnabled && "speechSynthesis" in window) speechSynthesis.cancel();
+  state.textContent=voiceEnabled?"Sesli cevap açık.":"Sesli cevap kapalı.";
+});
+async function checkServer(){
+  try{
+    const r=await fetch("/api/health");
+    if(!r.ok) throw new Error();
+    const d=await r.json();
+    connection.textContent=d.aiConfigured?"● MİRA çevrimiçi":"● Sunucu hazır, API anahtarı eksik";
+    document.getElementById("footnote").textContent=d.aiConfigured
+      ?"MİRA güvenli sunucuya bağlı. Sesli cevap için 🔊 düğmesi açık olsun."
+      :"Sunucu çalışıyor. Yapay zekâ için Replit Secrets bölümüne OPENAI_API_KEY eklenmeli.";
+  }catch{
+    connection.textContent="● Sunucu bağlantısı yok";
+    document.getElementById("footnote").textContent="Sunucu çalıştırıldığında MİRA çevrimiçi olacak.";
+  }
+}
+async function send(){
+  const message=input.value.trim();
+  if(!message || sendBtn.disabled) return;
+  bubble(message,"user");
+  input.value="";
+  const pending=bubble("MİRA düşünüyor…","mira","typing");
+  sendBtn.disabled=true;
+  try{
+    const r=await fetch("/api/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({message})
+    });
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(data.error||"Sunucudan cevap alınamadı.");
+    pending.textContent=data.reply||"Şu an cevap oluşturamadım.";
+    pending.classList.remove("typing");
+    speak(pending.textContent);
+  }catch(error){
+    pending.textContent="Şu anda cevap veremiyorum: "+error.message;
+    pending.classList.remove("typing");
+  }finally{
+    sendBtn.disabled=false;
+    input.focus();
+  }
+}
+sendBtn.addEventListener("click",send);
+input.addEventListener("keydown",event=>{if(event.key==="Enter") send();});
+
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+document.getElementById("mic").addEventListener("click",()=>{
+  if(!SpeechRecognition){
+    state.textContent="Bu Safari sürümünde mikrofonla yazıya çevirme desteklenmiyor. Klavyeyle yazabilirsin.";
+    return;
+  }
+  try{
+    recognition=new SpeechRecognition();
+    recognition.lang="tr-TR";
+    recognition.interimResults=false;
+    recognition.maxAlternatives=1;
+    state.textContent="Dinliyorum…";
+    orb.classList.add("listening");
+    recognition.onresult=event=>{
+      input.value=event.results[0][0].transcript;
+      state.textContent="Söylediğini yazıya çevirdim. Göndermek için oka dokun.";
+    };
+    recognition.onerror=event=>{
+      state.textContent="Mikrofon kullanılamadı ("+event.error+"). iPhone Ayarlar > Safari > Mikrofon iznini kontrol et.";
+    };
+    recognition.onend=()=>orb.classList.remove("listening");
+    recognition.start();
+  }catch{
+    state.textContent="Mikrofon başlatılamadı. HTTPS bağlantısını ve mikrofon iznini kontrol et.";
+    orb.classList.remove("listening");
+  }
+});
+if("speechSynthesis" in window) speechSynthesis.onvoiceschanged=()=>{};
+checkServer();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("./sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
